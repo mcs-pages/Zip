@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Zip - Number Snake Puzzle</title>
+    <meta name="description" content="A randomly generated counting snake puzzle.">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #050505;
+            --surface: rgba(30, 41, 59, 0.5);
+            --surface-hover: rgba(99, 102, 241, 0.2);
+            --border: rgba(255, 255, 255, 0.1);
+            --border-hover: #818cf8;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent: #6366f1;
+            --success: #10b981;
+        }
+
+        body {
+            margin: 0;
+            padding: 40px 20px;
+            background-color: var(--bg-color);
+            background-image: radial-gradient(circle at 15% 50%, rgba(99, 102, 241, 0.15), transparent 25%),
+                              radial-gradient(circle at 85% 30%, rgba(139, 92, 246, 0.15), transparent 25%);
+            background-attachment: fixed;
+            color: var(--text-main);
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container { width: 100%; max-width: 500px; margin-top: 20px; }
+
+        .header { text-align: center; margin-bottom: 25px; }
+        h1 { margin: 0 0 10px 0; font-size: 2.8rem; font-weight: 800; letter-spacing: -1px; }
+        p { color: var(--text-muted); margin: 0; font-size: 1.05rem; line-height: 1.5; }
+
+        .difficulty-nav {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            justify-content: center;
+        }
+        
+        .diff-btn {
+            background: rgba(0,0,0,0.4);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            cursor: pointer;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-family: 'Inter', sans-serif;
+        }
+        
+        .diff-btn.active {
+            background: rgba(99, 102, 241, 0.2);
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .editor-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding: 0 5px;
+        }
+
+        .progress-text { font-size: 1rem; color: var(--text-muted); font-weight: 600; }
+        
+        .btn {
+            background: rgba(0,0,0,0.4);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 600;
+            padding: 8px 16px;
+            border-radius: 6px;
+            transition: all 0.2s;
+            font-family: 'Inter', sans-serif;
+        }
+        
+        .btn:hover {
+            border-color: var(--accent);
+            background: var(--surface-hover);
+        }
+
+        .btn-primary {
+            background: rgba(99, 102, 241, 0.2);
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        /* Puzzle Grid Styling */
+        .puzzle-board {
+            display: grid;
+            gap: 10px;
+            width: 100%;
+            margin-bottom: 30px;
+            transition: all 0.3s;
+        }
+
+        .cell {
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            font-weight: 800;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            backdrop-filter: blur(5px);
+            aspect-ratio: 1;
+        }
+
+        .cell:hover { border-color: var(--border-hover); background: var(--surface); }
+
+        /* Immutable Waypoint Cells */
+        .cell.revealed { 
+            color: var(--accent); 
+            background: rgba(99, 102, 241, 0.15); 
+            border-color: rgba(99, 102, 241, 0.4);
+        }
+
+        /* Cells successfully clicked by player */
+        .cell.player-filled { color: var(--text-main); background: rgba(255, 255, 255, 0.05); }
+
+        /* The current active head of the snake */
+        .cell.head {
+            border-color: var(--accent);
+            box-shadow: 0 0 15px rgba(99, 102, 241, 0.5);
+            transform: scale(1.05);
+            z-index: 10;
+        }
+
+        /* Error state animation */
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+            100% { transform: translateX(0); }
+        }
+        
+        .cell.error {
+            border-color: #ef4444 !important;
+            color: #ef4444 !important;
+            animation: shake 0.3s;
+        }
+
+        #toast {
+            position: fixed;
+            bottom: 30px;
+            background: var(--success);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 600;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.3s;
+            pointer-events: none;
+            z-index: 50;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        }
+        #toast.show { opacity: 1; transform: translateY(0); }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        
+        <div class="header">
+            <h1>Zip Simulator</h1>
+            <p>Connect the numbers in sequence and fill every single cell. Click an adjacent cell to grow the path, or click your current number to back up.</p>
+        </div>
+
+        <div class="difficulty-nav">
+            <button id="btn-easy" class="diff-btn active" onclick="setDifficulty('easy')">Easy (3x3)</button>
+            <button id="btn-med" class="diff-btn" onclick="setDifficulty('med')">Medium (4x3)</button>
+            <button id="btn-hard" class="diff-btn" onclick="setDifficulty('hard')">Hard (4x4)</button>
+        </div>
+
+        <div class="editor-header">
+            <span class="progress-text" id="progressText">Progress: 1 / 9</span>
+            <div>
+                <button class="btn" onclick="resetBoard()" style="margin-right: 10px;">Reset Path</button>
+                <button class="btn btn-primary" onclick="initGame()">New Puzzle</button>
+            </div>
+        </div>
+        
+        <div id="board" class="puzzle-board">
+            <!-- JavaScript will populate grid cells here -->
+        </div>
+    </div>
+
+    <div id="toast">Puzzle Solved! Incredible routing.</div>
+
+    <script>
+        // Game State Variables
+        let cols = 3, rows = 3;
+        let maxNumber = 9;
+        let solution = [];
+        let revealed = [];
+        let playerGrid = [];
+        let currentTrace = [];
+        let currentNumber = 1;
+
+        // Change Difficulty and Rebuild
+        function setDifficulty(diff) {
+            document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('btn-' + diff).classList.add('active');
+            
+            if (diff === 'easy') { cols = 3; rows = 3; }
+            else if (diff === 'med') { cols = 4; rows = 3; }
+            else if (diff === 'hard') { cols = 4; rows = 4; }
+            
+            initGame();
+        }
+
+        // Guaranteed Solvable Hamiltonian Path Generator
+        function getValidBoard(c, r) {
+            let N = c * r;
+            let maxTries = 2000;
+            
+            while(maxTries-- > 0) {
+                let grid = new Array(N).fill(0);
+                let startCell = Math.floor(Math.random() * N);
+                
+                function dfs(current, step) {
+                    grid[current] = step;
+                    if (step === N) return true;
+                    
+                    let cx = current % c;
+                    let cy = Math.floor(current / c);
+                    
+                    // Randomize directions for infinite uniqueness
+                    let dirs = [[0,1], [1,0], [0,-1], [-1,0]].sort(() => Math.random() - 0.5);
+                    
+                    for(let d of dirs) {
+                        let nx = cx + d[0], ny = cy + d[1];
+                        if (nx >= 0 && nx < c && ny >= 0 && ny < r) {
+                            let next = ny * c + nx;
+                            if (grid[next] === 0) {
+                                if (dfs(next, step + 1)) return true;
+                            }
+                        }
+                    }
+                    grid[current] = 0; // Backtrack
+                    return false;
+                }
+                
+                if (dfs(startCell, 1)) return grid;
+            }
+            return null; // Fallback if generation hangs
+        }
+
+        // Initialize a brand new puzzle
+        function initGame() {
+            maxNumber = cols * rows;
+            solution = getValidBoard(cols, rows);
+            revealed = new Array(maxNumber).fill(false);
+            
+            // Permanently reveal the start and the end nodes
+            revealed[solution.indexOf(1)] = true;
+            revealed[solution.indexOf(maxNumber)] = true;
+            
+            // Randomly select intermediate waypoints
+            let waypoints = [];
+            for(let i = 2; i < maxNumber; i++) waypoints.push(i);
+            waypoints.sort(() => Math.random() - 0.5);
+            
+            // Dynamic hint count based on size
+            let numHints = cols === 3 ? 2 : 3; 
+            for(let i = 0; i < numHints; i++) {
+                revealed[solution.indexOf(waypoints[i])] = true;
+            }
+            
+            resetBoard();
+        }
+
+        // Clear player inputs without generating a new puzzle
+        function resetBoard() {
+            playerGrid = new Array(maxNumber).fill(0);
+            let indexOf1 = solution.indexOf(1);
+            currentTrace = [indexOf1];
+            currentNumber = 1;
+            render();
+        }
+
+        // Flash an error state on a specific cell
+        function showError(index) {
+            const el = document.getElementById(`cell-${index}`);
+            if (el) {
+                el.classList.add('error');
+                setTimeout(() => el.classList.remove('error'), 300);
+            }
+        }
+
+        // Core Game Logic: Handling cell clicks
+        function cellClick(index) {
+            if (currentNumber === maxNumber) return; 
+            
+            let headIndex = currentTrace[currentTrace.length - 1];
+            
+            // UNDO: If the user clicks the current head, reverse a step
+            if (index === headIndex && currentNumber > 1) {
+                currentTrace.pop();
+                playerGrid[index] = 0;
+                currentNumber--;
+                render();
+                return;
+            }
+            
+            // ADVANCE: Calculate if clicked cell is exactly adjacent (up, down, left, right)
+            let hx = headIndex % cols;
+            let hy = Math.floor(headIndex / cols);
+            let cx = index % cols;
+            let cy = Math.floor(index / cols);
+            
+            if (Math.abs(hx - cx) + Math.abs(hy - cy) === 1) {
+                let nextVal = currentNumber + 1;
+                
+                if (revealed[index]) {
+                    // It's a waypoint cell, ensure the sequence matches
+                    if (solution[index] === nextVal) {
+                        currentTrace.push(index);
+                        currentNumber++;
+                        checkWin();
+                        render();
+                    } else {
+                        showError(index);
+                    }
+                } else if (playerGrid[index] === 0) {
+                    // It's an empty cell, lay down the next number
+                    currentTrace.push(index);
+                    playerGrid[index] = nextVal;
+                    currentNumber++;
+                    checkWin();
+                    render();
+                } else {
+                    // Cell is already filled and isn't the head
+                    showError(index); 
+                }
+            } else {
+                // Clicked too far away
+                showError(index); 
+            }
+        }
+
+        function checkWin() {
+            if (currentNumber === maxNumber) {
+                setTimeout(() => {
+                    const toast = document.getElementById('toast');
+                    toast.classList.add('show');
+                    setTimeout(() => toast.classList.remove('show'), 3500);
+                }, 100);
+            }
+        }
+
+        // Draw the puzzle state to the DOM
+        function render() {
+            const board = document.getElementById('board');
+            board.innerHTML = '';
+            
+            // Adapt the CSS grid to the current difficulty
+            board.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+            
+            document.getElementById('progressText').innerText = `Progress: ${currentNumber} / ${maxNumber}`;
+            
+            for (let i = 0; i < maxNumber; i++) {
+                const cell = document.createElement('div');
+                cell.id = `cell-${i}`;
+                cell.className = 'cell';
+                
+                if (revealed[i]) {
+                    cell.classList.add('revealed');
+                    cell.innerText = solution[i];
+                } else if (playerGrid[i] > 0) {
+                    cell.classList.add('player-filled');
+                    cell.innerText = playerGrid[i];
+                }
+                
+                // Highlight the active head of the snake
+                if (currentTrace.length > 0 && currentTrace[currentTrace.length - 1] === i) {
+                    cell.classList.add('head');
+                }
+
+                // Green victory glow
+                if (currentNumber === maxNumber) {
+                    cell.style.borderColor = 'var(--success)';
+                    cell.style.boxShadow = '0 0 10px rgba(16, 185, 129, 0.1)';
+                }
+                
+                cell.onclick = () => cellClick(i);
+                board.appendChild(cell);
+            }
+        }
+
+        // Start up the very first puzzle on load
+        window.onload = initGame;
+    </script>
+</body>
+</html>
